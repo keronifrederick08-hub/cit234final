@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard | ShopLedger</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand">ShopLedger <span>Retail POS &amp; Stock</span></a>
+      <ul class="nav-links">
+        <li><a href="index.html" class="active">Dashboard</a></li>
+        <li><a href="pos.html">Point of Sale</a></li>
+        <li><a href="inventory.html">Inventory</a></li>
+        <li><a href="restock.html">Restock Report</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="page-header">
+    <div class="page-header-inner">
+      <h1>Store Dashboard</h1>
+      <p>Daily overview of sales revenue, stock levels, and urgent restock alerts.</p>
+    </div>
+  </div>
+
+  <main class="container">
+    <div id="status-banner" class="alert alert-info">Store is open. All inventory and sales totals are up to date.</div>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Active Products</div>
+        <div class="kpi-value" id="kpi-products">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Units on Shelf</div>
+        <div class="kpi-value" id="kpi-units">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Today's Sales Revenue</div>
+        <div class="kpi-value" id="kpi-revenue">$0.00</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Low-Stock Alerts</div>
+        <div class="kpi-value kpi-warn" id="kpi-low">0</div>
+      </div>
+    </section>
+
+    <section class="grid-2">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Quick Sale</h2>
+          <a href="pos.html" class="btn btn-outline btn-sm">Open Full POS</a>
+        </div>
+        <div class="form-group">
+          <label for="quick-sku">Select Product</label>
+          <select id="quick-sku"></select>
+        </div>
+        <div class="form-group">
+          <label for="quick-qty">Quantity</label>
+          <input type="number" id="quick-qty" value="1" min="1" />
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="handleQuickSale()">Record Sale</button>
+          <button class="btn btn-warning" onclick="handleQuickUndo()">Undo Last Sale</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Urgent Restock Needed</h2>
+          <a href="restock.html" class="btn btn-outline btn-sm">Full Restock Report</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Priority</th>
+                <th>Item Name</th>
+                <th>In Stock</th>
+                <th>Min Level</th>
+              </tr>
+            </thead>
+            <tbody id="dash-restock-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Recent Transactions</h2>
+        <a href="inventory.html" class="btn btn-outline btn-sm">Manage Inventory</a>
+      </div>
+      <ul id="dash-sales-list" class="tx-list"></ul>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>ShopLedger Retail Management System</span>
+      <span>St. George's, Grenada</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    function renderDashboard() {
+      const items = inventoryList.toArray();
+      const totalUnits = items.reduce((acc, item) => acc + item.qty, 0);
+      const totalRevenue = salesStack.items.reduce((acc, s) => acc + s.total, 0);
+      const lowItems = insertionSortByQty(items.filter((i) => i.qty <= i.reorderLevel));
+
+      document.getElementById("kpi-products").textContent = items.length;
+      document.getElementById("kpi-units").textContent = totalUnits;
+      document.getElementById("kpi-revenue").textContent = `$${totalRevenue.toFixed(2)}`;
+      document.getElementById("kpi-low").textContent = lowItems.length;
+
+      const select = document.getElementById("quick-sku");
+      const currentVal = select.value;
+      select.innerHTML = "";
+      items.forEach((item) => {
+        const opt = document.createElement("option");
+        opt.value = item.id;
+        opt.textContent = `#${item.id} - ${item.name} ($${item.price.toFixed(2)} | ${item.qty} left)`;
+        select.appendChild(opt);
+      });
+      if (currentVal) select.value = currentVal;
+
+      const restockBody = document.getElementById("dash-restock-body");
+      restockBody.innerHTML = "";
+      if (lowItems.length === 0) {
+        restockBody.innerHTML = '<tr><td colspan="4">All items are well stocked.</td></tr>';
+      } else {
+        lowItems.slice(0, 4).forEach((item, idx) => {
+          restockBody.innerHTML += `<tr class="row-low">
+            <td>#${idx + 1}</td>
+            <td>${item.name}</td>
+            <td>${item.qty}</td>
+            <td>${item.reorderLevel}</td>
+          </tr>`;
+        });
+      }
+
+      const salesUl = document.getElementById("dash-sales-list");
+      salesUl.innerHTML = "";
+      if (salesStack.items.length === 0) {
+        salesUl.innerHTML = '<li class="tx-item">No sales recorded yet today.</li>';
+      } else {
+        [...salesStack.items].reverse().slice(0, 5).forEach((s, idx) => {
+          salesUl.innerHTML += `<li class="tx-item ${idx === 0 ? "latest" : ""}">
+            <div>
+              <strong>Receipt #${s.receiptNo}:</strong> ${s.qtySold} x ${s.name}
+              <span class="tx-meta">Time: ${s.time}</span>
+            </div>
+            <strong>$${s.total.toFixed(2)} XCD</strong>
+          </li>`;
+        });
+      }
+    }
+
+    function handleQuickSale() {
+      const id = Number(document.getElementById("quick-sku").value);
+      const qty = Number(document.getElementById("quick-qty").value);
+      const res = recordSale(id, qty);
+      setBanner(res.msg, !res.ok);
+      renderDashboard();
+    }
+
+    function handleQuickUndo() {
+      const res = undoLastSale();
+      setBanner(res.msg, !res.ok);
+      renderDashboard();
+    }
+
+    renderDashboard();
+  </script>
+</body>
+</html>

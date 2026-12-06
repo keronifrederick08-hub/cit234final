@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory | ShopLedger</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand">ShopLedger <span>Retail POS &amp; Stock</span></a>
+      <ul class="nav-links">
+        <li><a href="index.html">Dashboard</a></li>
+        <li><a href="pos.html">Point of Sale</a></li>
+        <li><a href="inventory.html" class="active">Inventory</a></li>
+        <li><a href="restock.html">Restock Report</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="page-header">
+    <div class="page-header-inner">
+      <h1>Inventory Management</h1>
+      <p>Add new products, update shelf quantities, and manage your store catalog.</p>
+    </div>
+  </div>
+
+  <main class="container">
+    <div id="status-banner" class="alert alert-info">Add new items, receive supplier deliveries, or remove discontinued products.</div>
+
+    <div class="grid-sidebar">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Add New Product</h2>
+        </div>
+
+        <div class="form-group">
+          <label for="inv-id">Product Code (SKU)</label>
+          <input type="number" id="inv-id" placeholder="e.g. 120" />
+        </div>
+
+        <div class="form-group">
+          <label for="inv-name">Item Name</label>
+          <input type="text" id="inv-name" placeholder="e.g. Sorrel Concentrate" />
+        </div>
+
+        <div class="form-group">
+          <label for="inv-cat">Category</label>
+          <select id="inv-cat">
+            <option value="Local Goods">Local Goods</option>
+            <option value="Beverages">Beverages</option>
+            <option value="Snacks">Snacks</option>
+            <option value="Pantry">Pantry</option>
+            <option value="General">General</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="inv-price">Unit Price ($ XCD)</label>
+          <input type="number" step="0.01" id="inv-price" placeholder="e.g. 12.00" />
+        </div>
+
+        <div class="form-group">
+          <label for="inv-qty">Opening Stock Quantity</label>
+          <input type="number" id="inv-qty" placeholder="e.g. 15" />
+        </div>
+
+        <div class="form-group">
+          <label for="inv-reorder">Low-Stock Reorder Level</label>
+          <input type="number" id="inv-reorder" placeholder="e.g. 5" />
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="handleCreateProduct()">Add to Inventory</button>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Product Catalog</h2>
+          <input type="text" id="inv-search" class="input-inline" onkeyup="renderInventory()" placeholder="Filter by code, name, category..." />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Product Name</th>
+                <th>Category</th>
+                <th>Price</th>
+                <th>Stock</th>
+                <th>Reorder</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="inv-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>ShopLedger Retail Management System</span>
+      <span>St. George's, Grenada</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    function handleCreateProduct() {
+      const id = Number(document.getElementById("inv-id").value);
+      const name = document.getElementById("inv-name").value.trim();
+      const category = document.getElementById("inv-cat").value;
+      const price = Number(document.getElementById("inv-price").value);
+      const qty = Number(document.getElementById("inv-qty").value);
+      const reorder = Number(document.getElementById("inv-reorder").value);
+
+      if (!id || !name || isNaN(price) || price <= 0 || isNaN(qty) || qty < 0 || isNaN(reorder) || reorder < 0) {
+        setBanner("Please complete all fields with valid positive values.", true);
+        return;
+      }
+
+      if (!addProduct(id, name, category, price, qty, reorder)) {
+        setBanner(`Product code #${id} already exists in the catalog.`, true);
+        return;
+      }
+
+      setBanner(`Added "${name}" (#${id}) to store inventory.`);
+      document.getElementById("inv-id").value = "";
+      document.getElementById("inv-name").value = "";
+      document.getElementById("inv-price").value = "";
+      document.getElementById("inv-qty").value = "";
+      document.getElementById("inv-reorder").value = "";
+      renderInventory();
+    }
+
+    function handleQuickRestock(id) {
+      const prod = restockProduct(id, 5);
+      if (prod) {
+        setBanner(`Restocked +5 units of ${prod.name}. New stock: ${prod.qty}.`);
+        renderInventory();
+      }
+    }
+
+    function handleRemoveItem(id, name) {
+      if (deleteProduct(id)) {
+        setBanner(`Removed "${name}" (#${id}) from catalog.`);
+        renderInventory();
+      }
+    }
+
+    function renderInventory() {
+      const q = document.getElementById("inv-search").value.toLowerCase().trim();
+      const items = inventoryList.toArray().filter(
+        (item) =>
+          item.name.toLowerCase().includes(q) ||
+          item.category.toLowerCase().includes(q) ||
+          String(item.id).includes(q)
+      );
+
+      const tbody = document.getElementById("inv-table-body");
+      tbody.innerHTML = "";
+      items.forEach((item) => {
+        const isOut = item.qty === 0;
+        const isLow = item.qty <= item.reorderLevel;
+        let badge = '<span class="badge badge-ok">In Stock</span>';
+        if (isOut) badge = '<span class="badge badge-out">Out of Stock</span>';
+        else if (isLow) badge = '<span class="badge badge-low">Low Stock</span>';
+
+        tbody.innerHTML += `<tr class="${isLow ? "row-low" : ""}">
+          <td>#${item.id}</td>
+          <td><strong>${item.name}</strong></td>
+          <td>${item.category}</td>
+          <td>$${item.price.toFixed(2)}</td>
+          <td>${item.qty}</td>
+          <td>${item.reorderLevel}</td>
+          <td>${badge}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="handleQuickRestock(${item.id})">+5 Stock</button>
+            <button class="btn btn-outline btn-sm" onclick="handleRemoveItem(${item.id}, '${item.name.replace(/'/g, "\'")}')">Delete</button>
+          </td>
+        </tr>`;
+      });
+    }
+
+    renderInventory();
+  </script>
+</body>
+</html>

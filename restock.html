@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restock Report | ShopLedger</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand">ShopLedger <span>Retail POS &amp; Stock</span></a>
+      <ul class="nav-links">
+        <li><a href="index.html">Dashboard</a></li>
+        <li><a href="pos.html">Point of Sale</a></li>
+        <li><a href="inventory.html">Inventory</a></li>
+        <li><a href="restock.html" class="active">Restock Report</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="page-header">
+    <div class="page-header-inner">
+      <h1>Priority Restock Report</h1>
+      <p>Low-stock items ordered by urgency so you know what to reorder first.</p>
+    </div>
+  </div>
+
+  <main class="container">
+    <div id="status-banner" class="alert alert-info">Items at or below their minimum stock threshold are automatically ranked by lowest quantity first.</div>
+
+    <section class="kpi-grid" style="grid-template-columns: repeat(3, 1fr);">
+      <div class="kpi-card">
+        <div class="kpi-label">Items Needing Restock</div>
+        <div class="kpi-value kpi-warn" id="rep-count">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Recommended Units to Order</div>
+        <div class="kpi-value" id="rep-units">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Estimated Restock Cost</div>
+        <div class="kpi-value" id="rep-cost">$0.00</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Prioritized Supplier Restock Order</h2>
+        <button class="btn btn-primary btn-sm" onclick="window.print()">Print Restock Sheet</button>
+      </div>
+      <p class="panel-sub">Sorted from most urgent (lowest remaining stock) to least urgent.</p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Priority Rank</th>
+              <th>SKU</th>
+              <th>Product Name</th>
+              <th>Category</th>
+              <th>Current Stock</th>
+              <th>Reorder Limit</th>
+              <th>Suggested Order</th>
+              <th>Quick Action</th>
+            </tr>
+          </thead>
+          <tbody id="restock-report-body"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>ShopLedger Retail Management System</span>
+      <span>St. George's, Grenada</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    function handleOrderReceive(id, orderQty) {
+      const prod = restockProduct(id, orderQty);
+      if (prod) {
+        setBanner(`Received ${orderQty} units of ${prod.name}. Updated stock: ${prod.qty}.`);
+        renderRestockReport();
+      }
+    }
+
+    function renderRestockReport() {
+      const allItems = inventoryList.toArray();
+      const lowItems = allItems.filter((item) => item.qty <= item.reorderLevel);
+      const sortedLow = insertionSortByQty(lowItems);
+
+      let totalOrderUnits = 0;
+      let totalEstCost = 0;
+
+      const tbody = document.getElementById("restock-report-body");
+      tbody.innerHTML = "";
+
+      if (sortedLow.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8">No items are currently below their reorder level.</td></tr>';
+      } else {
+        sortedLow.forEach((item, idx) => {
+          const targetStock = item.reorderLevel * 2;
+          const suggestedOrder = Math.max(targetStock - item.qty, 5);
+          totalOrderUnits += suggestedOrder;
+          totalEstCost += suggestedOrder * item.price;
+
+          tbody.innerHTML += `<tr class="row-low">
+            <td><strong>#${idx + 1}</strong></td>
+            <td>#${item.id}</td>
+            <td><strong>${item.name}</strong></td>
+            <td>${item.category}</td>
+            <td><span class="badge badge-low">${item.qty} left</span></td>
+            <td>${item.reorderLevel}</td>
+            <td>+${suggestedOrder} units</td>
+            <td>
+              <button class="btn btn-primary btn-sm" onclick="handleOrderReceive(${item.id}, ${suggestedOrder})">Receive +${suggestedOrder}</button>
+            </td>
+          </tr>`;
+        });
+      }
+
+      document.getElementById("rep-count").textContent = sortedLow.length;
+      document.getElementById("rep-units").textContent = totalOrderUnits;
+      document.getElementById("rep-cost").textContent = `$${totalEstCost.toFixed(2)}`;
+    }
+
+    renderRestockReport();
+  </script>
+</body>
+</html>

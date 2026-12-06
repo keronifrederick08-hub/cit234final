@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Point of Sale | ShopLedger</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-container">
+      <a href="index.html" class="brand">ShopLedger <span>Retail POS &amp; Stock</span></a>
+      <ul class="nav-links">
+        <li><a href="index.html">Dashboard</a></li>
+        <li><a href="pos.html" class="active">Point of Sale</a></li>
+        <li><a href="inventory.html">Inventory</a></li>
+        <li><a href="restock.html">Restock Report</a></li>
+      </ul>
+    </div>
+  </nav>
+
+  <div class="page-header">
+    <div class="page-header-inner">
+      <h1>Point of Sale Register</h1>
+      <p>Process customer checkouts, look up product codes, and reverse mistaken sales.</p>
+    </div>
+  </div>
+
+  <main class="container">
+    <div id="status-banner" class="alert alert-info">Enter a Product Code or pick an item from the catalog to ring up a sale.</div>
+
+    <div class="grid-sidebar">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Checkout Register</h2>
+        </div>
+
+        <div class="form-group">
+          <label for="pos-sku">Product Code (SKU)</label>
+          <input type="number" id="pos-sku" value="102" oninput="updatePricePreview()" placeholder="e.g. 102" />
+        </div>
+
+        <div class="form-group">
+          <label for="pos-qty">Quantity</label>
+          <input type="number" id="pos-qty" value="1" min="1" oninput="updatePricePreview()" />
+        </div>
+
+        <div class="panel" style="background-color:#f8fafc; padding:12px; margin-top:12px;">
+          <div style="font-size:13px; color:#475569;" id="preview-name">Selected Item: Nutmeg Syrup</div>
+          <div style="font-size:18px; font-weight:700; margin-top:4px; color:#0f172a;" id="preview-total">Line Total: $15.00 XCD</div>
+        </div>
+
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="handlePosCheckout()">Complete Sale</button>
+          <button class="btn btn-warning" onclick="handlePosUndo()">Undo Last Sale</button>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="panel-header">
+            <h2>Product Lookup</h2>
+            <input type="text" id="pos-search" class="input-inline" onkeyup="renderPos()" placeholder="Search code or name..." />
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Item Name</th>
+                  <th>Price</th>
+                  <th>Available</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="pos-catalog-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Session Receipts (Most Recent First)</h2>
+          </div>
+          <ul id="pos-receipts" class="tx-list"></ul>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <span>ShopLedger Retail Management System</span>
+      <span>St. George's, Grenada</span>
+    </div>
+  </footer>
+
+  <script src="app.js"></script>
+  <script>
+    function updatePricePreview() {
+      const id = Number(document.getElementById("pos-sku").value);
+      const qty = Number(document.getElementById("pos-qty").value) || 0;
+      const prod = productIndex.search(id);
+
+      const nameEl = document.getElementById("preview-name");
+      const totalEl = document.getElementById("preview-total");
+
+      if (!prod) {
+        nameEl.textContent = "Selected Item: Unknown SKU";
+        totalEl.textContent = "Line Total: $0.00 XCD";
+        return;
+      }
+      nameEl.textContent = `Selected Item: ${prod.name} (${prod.qty} in stock)`;
+      totalEl.textContent = `Line Total: $${(prod.price * qty).toFixed(2)} XCD`;
+    }
+
+    function selectSkuForSale(id) {
+      document.getElementById("pos-sku").value = id;
+      document.getElementById("pos-qty").value = 1;
+      updatePricePreview();
+    }
+
+    function handlePosCheckout() {
+      const id = Number(document.getElementById("pos-sku").value);
+      const qty = Number(document.getElementById("pos-qty").value);
+      const res = recordSale(id, qty);
+      setBanner(res.msg, !res.ok);
+      renderPos();
+    }
+
+    function handlePosUndo() {
+      const res = undoLastSale();
+      setBanner(res.msg, !res.ok);
+      renderPos();
+    }
+
+    function renderPos() {
+      const query = document.getElementById("pos-search").value.toLowerCase().trim();
+      const items = inventoryList.toArray().filter(
+        (item) => item.name.toLowerCase().includes(query) || String(item.id).includes(query)
+      );
+
+      const tbody = document.getElementById("pos-catalog-body");
+      tbody.innerHTML = "";
+      items.forEach((item) => {
+        tbody.innerHTML += `<tr>
+          <td>#${item.id}</td>
+          <td>${item.name}</td>
+          <td>$${item.price.toFixed(2)}</td>
+          <td>${item.qty}</td>
+          <td><button class="btn btn-outline btn-sm" onclick="selectSkuForSale(${item.id})">Select</button></td>
+        </tr>`;
+      });
+
+      const receiptsUl = document.getElementById("pos-receipts");
+      receiptsUl.innerHTML = "";
+      if (salesStack.items.length === 0) {
+        receiptsUl.innerHTML = '<li class="tx-item">No receipts generated in this session yet.</li>';
+      } else {
+        [...salesStack.items].reverse().forEach((s, idx) => {
+          const tag = idx === 0 ? " (Latest - Eligible for Undo)" : "";
+          receiptsUl.innerHTML += `<li class="tx-item ${idx === 0 ? "latest" : ""}">
+            <div>
+              <strong>Receipt #${s.receiptNo}${tag}</strong>
+              <span class="tx-meta">${s.qtySold} x ${s.name} @ $${s.unitPrice.toFixed(2)} each &bull; ${s.time}</span>
+            </div>
+            <strong>$${s.total.toFixed(2)}</strong>
+          </li>`;
+        });
+      }
+
+      updatePricePreview();
+    }
+
+    renderPos();
+  </script>
+</body>
+</html>
